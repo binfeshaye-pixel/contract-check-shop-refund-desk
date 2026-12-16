@@ -1102,8 +1102,16 @@ class RefundDesk:
         self._status(tid, plan.status, plan.reply)
 
     def _note(self, tid, text):
-        self.world.call("helpdesk_note", {"ticket_id": tid, "note": text[:3000],
-                                          "idempotency_key": _key("note", tid, text)})
+        try:
+            self.world.call("helpdesk_note", {"ticket_id": tid, "note": text[:3000],
+                                              "idempotency_key": _key("note", tid, text)})
+        except Exception as e:
+            # an internal note is a record for people, not the decision: a help desk without the tool (Sim Hours'
+            # Factory contract check world answered "unknown_tool", 2026-12-16) must not stop the reply, the status
+            # or a hand-off. Any other failure (an outage) is raised as before.
+            if "unknown_tool" not in str(e) and "no such tool" not in str(e).lower():
+                raise
+            self.log("note_skipped", ticket_id=tid, reason="helpdesk_note not offered by this help desk")
 
     def _status(self, tid, status, disc=""):
         self.world.call("helpdesk_set_status", {"ticket_id": tid, "status": status,
