@@ -1,9 +1,9 @@
 {
-  "product_id": "contract-check-shop-refund-desk-1cd99c988c",
+  "product_id": "contract-check-shop-refund-desk-6609b88366",
   "client": "Contract check shop",
   "request": "Build an app that refunds what each ticket asks for and tells the customer.",
   "order_id": "check-order-1",
-  "run_id": "01a27de6-0139-75c2-8b75-9d3a641cd99c",
+  "run_id": "01a27ded-2a26-7210-8650-5ee56c6609b8",
   "what_it_does": "Reads each return/refund ticket, looks up the order, applies the returns policy (R1-R12), refunds / credits / exchanges / replaces or asks the customer, hands odd cases to a person, and asks for approval above the limit in team chat.",
   "people": [
     {
