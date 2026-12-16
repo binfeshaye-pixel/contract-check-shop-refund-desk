@@ -156,6 +156,8 @@ class Facts:
     accepts_offer: str = ""        # credit | exchange when replying to an offer
     units: int = 0                 # how many units of a multi-unit line; 0 = all / not said
     request: str = "return"        # return | withdraw (keeping the item) | none (asks for no return at all)
+    #                                | keep_money (keeps the item, asks for a price difference or shipping back)
+    other_orders: list = field(default_factory=list)   # more order numbers in the same message
     source: str = "heuristic"
 
     def to_dict(self):
@@ -383,7 +385,10 @@ def line_base_amount(line, facts):
         total_list = sum(Decimal(str(p.get("list_price") or 0)) for p in line.kit_parts)
         # the one part they said they are sending back ("the pan from the cook kit") wins over parts merely
         # mentioned ("my pot works fine")
-        chosen = [p for p in line.kit_parts if facts.part_named and _mentions([facts.part_named], p.get("name", ""))]
+        named = facts.part_named
+        if named and facts.kept_words and _mentions(list(facts.kept_words), named):
+            named = ""      # "keep the pot from the cook kit, send back the pan": the part named is the one kept
+        chosen = [p for p in line.kit_parts if named and _mentions([named], p.get("name", ""))]
         if not chosen:
             # a part named only where they say it is missing ("the pan is missing") is not the part coming back
             hints = facts.item_hints if facts.returned_hints is None else facts.returned_hints
@@ -471,6 +476,12 @@ def _decide(facts, order, now, policy, returns_90d=0, customer_is_purchaser=True
     if facts.request == "none":
         return hand_off(policy, "the message does not ask for a return, refund, exchange, replacement or credit, "
                                 "so it is not a return request", [])
+    if facts.request == "keep_money":
+        return hand_off(policy, "the customer keeps the item and asks for money on it (a price difference or the "
+                                "shipping charge); that is not a return under R1-R12, so a person decides", [])
+    if facts.other_orders:
+        return hand_off(policy, f"the message names more than one order ({', '.join(facts.other_orders)} besides "
+                                f"{facts.order_number}); each order needs its own decision", [])
     if order is None:
         return ask_identification(policy)
     if order.open_dispute:
@@ -557,7 +568,16 @@ def _decide(facts, order, now, policy, returns_90d=0, customer_is_purchaser=True
         # (R7) even where the reader did not take "pan" for a part
         kit_short = bool(l.kit_parts) and len(parts) == len(l.kit_parts) and not is_defect and \
             any(_mentions(facts.gone_words, p.get("name", "")) for p in l.kit_parts)
-        if (missing or kit_short) and not is_defect and (r7_lines is None or l.line_id in r7_lines):
+        # "I lost the pan, so it's just the pot": the lost thing is a kit part that is not coming back, and R12
+        # already leaves it out of the refund; R7 is for parts of the item that IS coming back (blind test R20)
+        part_left_out = bool(l.kit_parts) and bool(parts) and len(parts) < len(l.kit_parts) and any(
+            _mentions(facts.missing_from or facts.gone_words, p.get("name", "")) for p in l.kit_parts
+            if p.get("name") not in parts)
+        if part_left_out and not kit_short:
+            missing_here = False
+        else:
+            missing_here = missing
+        if (missing_here or kit_short) and not is_defect and (r7_lines is None or l.line_id in r7_lines):
             base = money(base - money(base * policy.incomplete_pct / 100))
             rules = rules + ["R7"]
             txt += f" less {pct(policy.incomplete_pct)}% for missing parts"
